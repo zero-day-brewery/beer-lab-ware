@@ -19,6 +19,42 @@ All notable changes to Beer-Lab-Ware are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] — 2026-07-25
+
+Two brew-day correctness fixes. Dexie schema **v12**, backup envelope **DumpV10**
+— both unchanged, so no migration and no daemon upgrade needed.
+
+### Fixed
+
+- **Numeric measurements can now actually be typed.** Log fields in the guided
+  runner were stepper-only and pre-filled with the target. The number stepper
+  moved in increments of 5, so a 21.0 L into-fermenter target could only ever be
+  recorded as 16, 21 or 26 — the field could not express the measurement you
+  took. Gravity was the mirror problem: OG and FG steppers started at 0.000 and
+  moved 0.001 at a time, so entering 1.052 meant 1,052 taps.
+
+  Numeric fields now render a real typed input that starts **empty**. The target
+  is still shown above the field — it's genuinely useful mid-brew — but it is no
+  longer the field's default value, so a required measurement is satisfied by
+  something you entered rather than by an answer that was already sitting there.
+  The ± steppers still work and adjust whatever you typed. Volume fields step by
+  0.1 L. OG fields now resolve their target, so the Target line and the Δ chip
+  appear for original gravity the way they already did elsewhere.
+
+- **Editing a recipe or equipment profile no longer rewrites the targets of a
+  batch you already brewed.** Batch snapshots were re-cloned from the live
+  recipe, equipment profile and calculation on every remap — and a batch stays
+  in progress for the weeks it ferments. Changing a profile's brewhouse
+  efficiency in Settings silently moved the targets on brews that were already
+  underway or finished, so a batch sheet could show numbers you never planned.
+
+  A batch's snapshots now freeze together once it has its first log entry.
+  Before that they keep re-syncing, so async hydration still fills them in;
+  after it, the declaration is history. All three freeze as a unit — the
+  computed targets hold OG/FG/volume, the equipment snapshot holds efficiency,
+  and the recipe snapshot holds mash potential, so freezing only some would
+  leave the rest as live rewrite dials.
+
 ## [0.2.0] — 2026-07-18
 
 Commercial-grade hardening. Dexie schema **v12**, backup envelope **DumpV10**,
