@@ -111,9 +111,13 @@ export function StepLogFields({ step, logged, ctx, onChange }: StepLogFieldsProp
         if (numericKinds.includes(kind)) {
           const resolvedTarget = resolveFieldTarget(field, step, ctx)
           const loggedVal = logged[field.key] as number | undefined
-          const inc = INCREMENT[kind]
-          const prec = PRECISION[kind]
-          const cur = loggedVal ?? resolvedTarget ?? 0
+          const inc = field.step ?? INCREMENT[kind]
+          const prec = field.precision ?? PRECISION[kind]
+          // The measurement is TYPED, starting empty. The target is displayed
+          // (below) but is deliberately NOT the default value: a required field
+          // must be satisfied by an actual entry, not by tapping ± around a
+          // pre-filled answer. Steppers adjust whatever has been entered.
+          const cur = loggedVal ?? 0
           const round = (n: number) => Number(n.toFixed(prec + 2))
           const delta =
             loggedVal != null && resolvedTarget != null ? loggedVal - resolvedTarget : null
@@ -144,7 +148,19 @@ export function StepLogFields({ step, logged, ctx, onChange }: StepLogFieldsProp
                   >
                     −
                   </button>
-                  <span className="gs-stepper-val">{cur.toFixed(prec)}</span>
+                  <input
+                    type="number"
+                    className="gs-stepper-val gs-stepper-input"
+                    aria-label={field.label}
+                    inputMode="decimal"
+                    step={inc}
+                    value={loggedVal ?? ''}
+                    placeholder={(0).toFixed(prec)}
+                    onChange={(e) => {
+                      const v = e.target.valueAsNumber
+                      if (Number.isFinite(v)) onChange(field.key, round(v))
+                    }}
+                  />
                   <button
                     type="button"
                     className="gs-stepper-btn"
