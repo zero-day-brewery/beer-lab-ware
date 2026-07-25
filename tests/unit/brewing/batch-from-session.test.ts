@@ -891,3 +891,250 @@ describe('M1 regression — measuredABV is 0 when FG >= OG', () => {
     expect(batchAdvanced.results.measuredABV).not.toBeCloseTo(expectedSimple, 2)
   })
 })
+
+// ── Declaration freeze ────────────────────────────────────────────────────────
+// A batch's snapshots are its record of what was declared. Once the brewer has
+// logged their first measurement (existing.logs.length > 0), remapping with
+// changed live stores must NOT rewrite recipeSnapshot / equipmentSnapshot /
+// computedTargets. Before the first log, snapshots keep re-syncing so async
+// liveQuery hydration can still fill them in.
+describe('sessionToBatch — declaration freeze', () => {
+  const CHANGED_EQUIPMENT: EquipmentProfile = { ...EQUIPMENT, brewhouseEfficiency_pct: 65 }
+  const CHANGED_RECIPE: Recipe = {
+    ...RECIPE,
+    name: 'Edited After Brew',
+    fermentables: [
+      {
+        ...RECIPE.fermentables[0],
+        amount_kg: 6.0, // grain-bill edit → would move maxMashPoints if not frozen
+      },
+    ],
+  }
+  const CHANGED_CALC: CalculationResult = {
+    ...CALC,
+    OG: 1.06,
+    FG: 1.015,
+    volumes: { ...CALC.volumes, intoFermenter_L: 21.0 },
+    computedAt: NOW2,
+  }
+
+  it('freezes ALL THREE snapshots once logs exist — changed equipment/recipe/calc do not rewrite them', () => {
+    // Batch with >=1 log → declaration is locked.
+    const existing = sessionToBatch({
+      session: makeSession('running', [
+        { stepId: 'step-a', field: 'og-measured', value: 1.048, at: NOW },
+      ]),
+      recipe: RECIPE,
+      equipment: EQUIPMENT,
+      calc: CALC,
+      manual: MANUAL,
+      id: BATCH_ID,
+      batchNo: 1,
+      now: NOW,
+    })
+    expect(existing.logs.length).toBeGreaterThan(0)
+    expect(existing.equipmentSnapshot?.brewhouseEfficiency_pct).toBe(72)
+
+    // Remap with ALL live stores changed (the Settings-edit / recipe-edit case).
+    const reMapped = sessionToBatch({
+      session: makeSession('running', [
+        { stepId: 'step-a', field: 'og-measured', value: 1.048, at: NOW },
+      ]),
+      recipe: CHANGED_RECIPE,
+      equipment: CHANGED_EQUIPMENT,
+      calc: CHANGED_CALC,
+      manual: MANUAL,
+      id: 'ignored-id',
+      batchNo: 99,
+      now: NOW2,
+      existing,
+    })
+
+    // All three snapshots are byte-for-byte the declared originals.
+    expect(reMapped.equipmentSnapshot).toEqual(existing.equipmentSnapshot)
+    expect(reMapped.equipmentSnapshot?.brewhouseEfficiency_pct).toBe(72) // NOT 65
+    expect(reMapped.recipeSnapshot).toEqual(existing.recipeSnapshot)
+    expect(reMapped.recipeSnapshot?.name).toBe('Test Pale Ale') // NOT 'Edited After Brew'
+    expect(reMapped.recipeSnapshot?.fermentables[0].amount_kg).toBe(4.5) // NOT 6.0
+    expect(reMapped.computedTargets).toEqual(existing.computedTargets)
+    expect(reMapped.computedTargets?.OG).toBe(CALC.OG) // NOT 1.06
+    expect(reMapped.computedTargets?.volumes.intoFermenter_L).toBe(CALC.volumes.intoFermenter_L)
+    // The rest of the batch still updates normally.
+    expect(reMapped.updatedAt).toBe(NOW2)
+    expect(() => BatchSchema.parse(reMapped)).not.toThrow()
+  })
+
+  it('still hydrates snapshots when existing has NO logs and stores arrive late (liveQuery ordering)', () => {
+    // First map fires before the recipe/equipment/calc liveQueries hydrate.
+    const existing = sessionToBatch({
+      session: makeSession('running'), // zero logs
+      // recipe / equipment / calc all absent
+      manual: MANUAL,
+      id: BATCH_ID,
+      batchNo: 1,
+      now: NOW,
+    })
+    expect(existing.logs).toHaveLength(0)
+    expect(existing.recipeSnapshot).toBeUndefined()
+    expect(existing.equipmentSnapshot).toBeUndefined()
+    expect(existing.computedTargets).toBeUndefined()
+
+    // Stores hydrate → remap must fill the snapshots in (no logs yet → not locked).
+    const hydrated = sessionToBatch({
+      session: makeSession('running'),
+      recipe: RECIPE,
+      equipment: EQUIPMENT,
+      calc: CALC,
+      manual: MANUAL,
+      id: 'ignored-id',
+      batchNo: 99,
+      now: NOW2,
+      existing,
+    })
+    expect(hydrated.recipeSnapshot?.id).toBe(RECIPE.id)
+    expect(hydrated.equipmentSnapshot?.id).toBe(EQUIPMENT.id)
+    expect(hydrated.equipmentSnapshot?.brewhouseEfficiency_pct).toBe(72)
+    expect(hydrated.computedTargets?.OG).toBe(CALC.OG)
+    expect(hydrated.id).toBe(BATCH_ID)
+    expect(() => BatchSchema.parse(hydrated)).not.toThrow()
+  })
+
+  it('pre-lock remap still re-syncs snapshots from changed stores (freeze only starts at first log)', () => {
+    // No logs yet → an equipment edit SHOULD flow through (this is the honest
+    // pre-brew recalibration path, not a retroactive rewrite).
+    const existing = sessionToBatch({
+      session: makeSession('running'), // zero logs
+      recipe: RECIPE,
+      equipment: EQUIPMENT,
+      calc: CALC,
+      manual: MANUAL,
+      id: BATCH_ID,
+      batchNo: 1,
+      now: NOW,
+    })
+    expect(existing.logs).toHaveLength(0)
+
+    const reMapped = sessionToBatch({
+      session: makeSession('running'),
+      recipe: RECIPE,
+      equipment: CHANGED_EQUIPMENT,
+      calc: CHANGED_CALC,
+      manual: MANUAL,
+      id: 'ignored-id',
+      batchNo: 99,
+      now: NOW2,
+      existing,
+    })
+    expect(reMapped.equipmentSnapshot?.brewhouseEfficiency_pct).toBe(65)
+    expect(reMapped.computedTargets?.OG).toBe(1.06)
+  })
+
+  it('freeze backfills: a LOCKED batch missing a snapshot still adopts a supplied one', () => {
+    // Locked (has a log) but recipe was never captured (hydrate race lost the
+    // first round) → the freeze must not pin `undefined` forever.
+    const existing = sessionToBatch({
+      session: makeSession('running', [
+        { stepId: 'step-a', field: 'og-measured', value: 1.048, at: NOW },
+      ]),
+      // recipe absent at first map
+      equipment: EQUIPMENT,
+      calc: CALC,
+      manual: MANUAL,
+      id: BATCH_ID,
+      batchNo: 1,
+      now: NOW,
+    })
+    expect(existing.logs.length).toBeGreaterThan(0)
+    expect(existing.recipeSnapshot).toBeUndefined()
+    expect(existing.equipmentSnapshot).toBeDefined()
+
+    const reMapped = sessionToBatch({
+      session: makeSession('running', [
+        { stepId: 'step-a', field: 'og-measured', value: 1.048, at: NOW },
+      ]),
+      recipe: RECIPE, // arrives late
+      equipment: CHANGED_EQUIPMENT, // must still be ignored (frozen)
+      calc: CHANGED_CALC, // must still be ignored (frozen)
+      manual: MANUAL,
+      id: 'ignored-id',
+      batchNo: 99,
+      now: NOW2,
+      existing,
+    })
+    // The missing snapshot is backfilled from the supplied store…
+    expect(reMapped.recipeSnapshot?.id).toBe(RECIPE.id)
+    // …while the already-captured ones stay frozen.
+    expect(reMapped.equipmentSnapshot).toEqual(existing.equipmentSnapshot)
+    expect(reMapped.equipmentSnapshot?.brewhouseEfficiency_pct).toBe(72)
+    expect(reMapped.computedTargets).toEqual(existing.computedTargets)
+    expect(reMapped.computedTargets?.OG).toBe(CALC.OG)
+    expect(() => BatchSchema.parse(reMapped)).not.toThrow()
+  })
+
+  it('regression: yeastDeducted + yeastLotId carry-forward survive a locked remap', () => {
+    const sessionWithLot: BrewSession = {
+      ...makeSession('running', [
+        { stepId: 'step-a', field: 'og-measured', value: 1.048, at: NOW },
+      ]),
+      yeastLotId: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+    }
+    const first = sessionToBatch({
+      session: sessionWithLot,
+      recipe: RECIPE,
+      equipment: EQUIPMENT,
+      calc: CALC,
+      manual: MANUAL,
+      id: BATCH_ID,
+      batchNo: 1,
+      now: NOW,
+    })
+    expect(first.yeastLotId).toBe('dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+    // yeastDeducted is patched onto the persisted batch OUTSIDE the mapper.
+    const existing: Batch = { ...first, yeastDeducted: true }
+
+    // Remap: session no longer carries the lot id (re-attach path), stores changed.
+    const reMapped = sessionToBatch({
+      session: makeSession('done', [
+        { stepId: 'step-a', field: 'og-measured', value: 1.048, at: NOW },
+      ]),
+      recipe: CHANGED_RECIPE,
+      equipment: CHANGED_EQUIPMENT,
+      calc: CHANGED_CALC,
+      manual: MANUAL,
+      id: 'ignored-id',
+      batchNo: 99,
+      now: NOW2,
+      existing,
+    })
+    expect(reMapped.yeastLotId).toBe('dddddddd-dddd-4ddd-8ddd-dddddddddddd')
+    expect(reMapped.yeastDeducted).toBe(true)
+    expect(() => BatchSchema.parse(reMapped)).not.toThrow()
+  })
+
+  it('regression: never-deducted batch omits the yeastDeducted key entirely (byte identity)', () => {
+    const existing = sessionToBatch({
+      session: makeSession('running', [
+        { stepId: 'step-a', field: 'og-measured', value: 1.048, at: NOW },
+      ]),
+      recipe: RECIPE,
+      equipment: EQUIPMENT,
+      calc: CALC,
+      manual: MANUAL,
+      id: BATCH_ID,
+      batchNo: 1,
+      now: NOW,
+    })
+    const reMapped = sessionToBatch({
+      session: makeSession('paused', [
+        { stepId: 'step-a', field: 'og-measured', value: 1.048, at: NOW },
+      ]),
+      manual: MANUAL,
+      id: 'ignored-id',
+      batchNo: 99,
+      now: NOW2,
+      existing,
+    })
+    expect('yeastDeducted' in reMapped).toBe(false)
+    expect('yeastLotId' in reMapped).toBe(false)
+  })
+})

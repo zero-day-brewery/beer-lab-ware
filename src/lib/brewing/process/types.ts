@@ -61,6 +61,10 @@ export interface LogField {
   required?: boolean
   writesTo?: BoardWrite
   targetValueKey?: ValueKey
+  /** Stepper increment override. Defaults to the per-kind INCREMENT map. */
+  step?: number
+  /** Display-decimals override. Defaults to the per-kind PRECISION map. */
+  precision?: number
 }
 
 export interface TimerSpec {

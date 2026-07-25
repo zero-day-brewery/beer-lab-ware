@@ -347,6 +347,8 @@ const steps: ProcessStep[] = [
         unit: 'L',
         required: true,
         targetValueKey: 'preBoilVolume_L',
+        step: 0.1,
+        precision: 1,
       },
     ],
     timers: [],
@@ -481,6 +483,7 @@ const steps: ProcessStep[] = [
         kind: 'gravity',
         required: true,
         writesTo: { target: 'fermenter', field: 'og' },
+        targetValueKey: 'targetOG',
       },
       {
         key: 'into-fermenter-volume',
@@ -489,6 +492,8 @@ const steps: ProcessStep[] = [
         unit: 'L',
         required: true,
         targetValueKey: 'intoFermenter_L',
+        step: 0.1,
+        precision: 1,
       },
       {
         key: 'computed-efficiency',

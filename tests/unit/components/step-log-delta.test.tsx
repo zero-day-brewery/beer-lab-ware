@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { deltaTone, StepLogDelta } from '@/components/system/run/step-log-delta'
@@ -206,5 +206,98 @@ describe('StepLogDelta — multi-field rendering (C2/C3)', () => {
     )
     await userEvent.click(screen.getByRole('checkbox'))
     expect(onChange).toHaveBeenCalledWith('sanitized', true)
+  })
+})
+
+// ── Typed numeric input, no target pre-fill ──────────────────────────────────
+// Numeric log fields are now a real <input type="number"> that STARTS EMPTY.
+// The resolved target is displayed in the "Target …" line but is deliberately
+// NOT the default value; steppers count from 0 when nothing has been typed.
+describe('StepLogFields — typed numeric input, no target pre-fill', () => {
+  it('input starts EMPTY even when a target resolves; target is still displayed', () => {
+    render(
+      <StepLogDelta
+        step={step}
+        ctx={{ calc: { FG: 1.012 } as never }}
+        logged={{}} // nothing logged yet
+        onChange={vi.fn()}
+      />,
+    )
+    const input = screen.getByRole('spinbutton', { name: 'Your SG' })
+    // The new contract: target resolved (1.012) but NOT pre-filled.
+    expect(input).toHaveValue(null)
+    // The target line still shows it.
+    expect(screen.getByText('Target')).toBeInTheDocument()
+    expect(screen.getByText(/1\.012/)).toBeInTheDocument()
+    // And no Δ chip — there is no logged value to compare.
+    expect(screen.queryByTestId('gs-delta-sg')).toBeNull()
+  })
+
+  it('typing into the input calls onChange with the parsed value', () => {
+    const onChange = vi.fn()
+    render(<StepLogDelta step={step} ctx={{}} logged={{}} onChange={onChange} />)
+    const input = screen.getByRole('spinbutton', { name: 'Your SG' })
+    fireEvent.change(input, { target: { value: '1.049' } })
+    expect(onChange).toHaveBeenCalledWith('sg', 1.049)
+  })
+
+  it('clearing the input (non-finite valueAsNumber) does NOT call onChange', () => {
+    const onChange = vi.fn()
+    render(<StepLogDelta step={step} ctx={{}} logged={{ sg: 1.05 }} onChange={onChange} />)
+    const input = screen.getByRole('spinbutton', { name: 'Your SG' })
+    fireEvent.change(input, { target: { value: '' } })
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('steppers count from 0 when nothing has been typed (no target seed)', async () => {
+    const onChange = vi.fn()
+    render(
+      <StepLogDelta
+        step={step}
+        ctx={{ calc: { FG: 1.012 } as never }} // target resolves — must NOT be the seed
+        logged={{}}
+        onChange={onChange}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'sg-increment' }))
+    // 0 + 0.001, NOT 1.012 + 0.001
+    expect(onChange).toHaveBeenCalledWith('sg', 0.001)
+  })
+
+  it('steppers adjust the typed value once one exists', async () => {
+    const onChange = vi.fn()
+    render(<StepLogDelta step={step} ctx={{}} logged={{ sg: 1.049 }} onChange={onChange} />)
+    await userEvent.click(screen.getByRole('button', { name: 'sg-decrement' }))
+    expect(onChange).toHaveBeenCalledWith('sg', 1.048)
+  })
+
+  it('honours LogField.step / LogField.precision overrides (0.1 L volume field)', async () => {
+    const volumeStep = {
+      id: 'measure-og-efficiency',
+      title: 'Into fermenter',
+      body_md: '',
+      values: [],
+      logs: [
+        {
+          key: 'into-fermenter-volume',
+          label: 'Into fermenter (L)',
+          kind: 'number',
+          required: true,
+          step: 0.1,
+          precision: 1,
+        },
+      ],
+      timers: [],
+    } as unknown as Parameters<typeof StepLogDelta>[0]['step']
+
+    const onChange = vi.fn()
+    render(<StepLogDelta step={volumeStep} ctx={{}} logged={{}} onChange={onChange} />)
+    // Increment from empty uses the override step 0.1, not the number default 5.
+    await userEvent.click(screen.getByRole('button', { name: 'into-fermenter-volume-increment' }))
+    expect(onChange).toHaveBeenCalledWith('into-fermenter-volume', 0.1)
+    // Placeholder reflects the precision override (1 dp), not the number default (0 dp).
+    const input = screen.getByRole('spinbutton', { name: 'Into fermenter (L)' })
+    expect(input).toHaveAttribute('placeholder', '0.0')
+    expect(input).toHaveAttribute('step', '0.1')
   })
 })
