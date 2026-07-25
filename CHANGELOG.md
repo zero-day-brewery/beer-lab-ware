@@ -19,6 +19,39 @@ All notable changes to Beer-Lab-Ware are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.2] — 2026-07-25
+
+Starter content, so a fresh install is not a blank page. Dexie schema
+**v12**, backup envelope **DumpV10** — both unchanged, no migration.
+
+### Added
+
+- **Ten equipment profiles for common systems**, alongside the existing default:
+  Anvil Foundry 10.5 gal and 6.5 gal, Grainfather G30, BrewZilla 35 L Gen 4,
+  Speidel Braumeister 20 L, a 3-vessel HERMS 10 gal rig, a 3-vessel cooler +
+  kettle, BIAB in a 10 gal kettle, a small-batch stovetop 2.5 gal setup, and an
+  extract 5 gal stockpot. Previously the app shipped one profile — a 40 L
+  single-vessel RIMS system — so everyone else started by hand-building theirs.
+
+  Vessel capacities, grist limits and element ratings come from published
+  manufacturer specs. The values that genuinely vary per setup and per brewer —
+  evaporation rate, grain absorption, dead space, efficiency — are marked
+  `ESTIMATE` in the source and every profile's calibration notes name what to
+  re-measure first, in order. They are starting points, not measured truth.
+
+- **A starter recipe book**: Baseline American IPA, American Pale Ale, German
+  Pils, Irish Stout, Weissbier, Blonde Ale, and an Extract Pale Ale. Each binds
+  a real BJCP 2021 style and computes inside that style's OG/FG/ABV/IBU/SRM
+  ranges through the app's own calculator. No recipe ships frozen targets —
+  those should come from *your* calibrated equipment profile, not someone
+  else's.
+
+### Fixed
+
+- Deleting a recipe now records a seed tombstone. Recipes became seedable with
+  the book above, and without this a deleted starter recipe would reappear on
+  the next launch.
+
 ## [0.2.1] — 2026-07-25
 
 Two brew-day correctness fixes. Dexie schema **v12**, backup envelope **DumpV10**

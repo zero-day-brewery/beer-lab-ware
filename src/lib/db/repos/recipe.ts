@@ -19,10 +19,23 @@ export function makeRecipeRepo(database: BrewDB) {
     },
     async delete(id: string): Promise<void> {
       const deletedAt = new Date().toISOString()
-      await database.transaction('rw', database.recipes, database.rowTombstones, async () => {
-        await database.recipes.delete(id)
-        await database.rowTombstones.put({ id, table: 'recipes', deletedAt })
-      })
+      await database.transaction(
+        'rw',
+        database.recipes,
+        database.seedTombstones,
+        database.rowTombstones,
+        async () => {
+          await database.recipes.delete(id)
+          // Recipes became seedable when the starter recipe book shipped, so a
+          // delete now needs the SAME seed tombstone gear/equipment/inventory
+          // already write — without it `seedDefaults()` resurrects a deleted
+          // baseline recipe on the next launch. Written for every recipe, not
+          // just seeded ids: the seeder only ever consults ids it owns, and a
+          // stray tombstone for a user recipe is inert.
+          await database.seedTombstones.put({ id })
+          await database.rowTombstones.put({ id, table: 'recipes', deletedAt })
+        },
+      )
     },
     liveList: () => database.recipes.orderBy('updatedAt').reverse().toArray(),
   }
