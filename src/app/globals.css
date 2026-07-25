@@ -2884,6 +2884,30 @@
   text-align: center;
   font-size: 1.3rem;
 }
+/* The stepper's value is a real typed input (measurements are entered, never
+   pre-filled from the target). Strip chrome so it reads like the old readout. */
+.gs-stepper-input {
+  width: 7ch;
+  background: transparent;
+  border: none;
+  color: var(--foreground);
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.gs-stepper-input::-webkit-outer-spin-button,
+.gs-stepper-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.gs-stepper-input::placeholder {
+  color: var(--muted-foreground);
+  opacity: 0.55;
+}
+.gs-stepper-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: calc(var(--radius) * 0.5);
+}
 .gs-delta {
   display: inline-flex;
   align-items: center;

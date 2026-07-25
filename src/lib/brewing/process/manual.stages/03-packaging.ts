@@ -353,6 +353,7 @@ const steps: ProcessStep[] = [
         kind: 'gravity',
         required: true,
         writesTo: { target: 'fermenter', field: 'og' },
+        targetValueKey: 'targetOG',
       },
       {
         key: 'fg-final',

@@ -32,19 +32,35 @@ export function sessionToBatch(args: {
   const { session, recipe, equipment, calc, manual, id, batchNo, now, existing, fermenterId } = args
 
   // ── Snapshots ────────────────────────────────────────────────────────────────
-  // Prefer the freshly-supplied value; fall back to whatever was previously captured;
-  // omit (undefined) when neither is available — a manual brew with no recipe is valid.
-  const recipeSnapshot: Recipe | undefined = recipe
-    ? (structuredClone(recipe) as Recipe)
-    : existing?.recipeSnapshot
+  // A batch's snapshots are its RECORD OF WHAT WAS DECLARED. Once the brewer has
+  // logged their first measurement, the declaration is history and must not move —
+  // otherwise editing a recipe or equipment profile retroactively rewrites the
+  // targets of a batch that is already underway (or done). Before the first log,
+  // keep re-syncing so async liveQuery hydration still fills the snapshots in.
+  // All three freeze together: computedTargets carries the OG/FG/volume targets,
+  // equipmentSnapshot the efficiency target, recipeSnapshot the mash potential —
+  // freeze two and the third is still a live rewrite dial.
+  const declarationLocked = existing !== undefined && existing.logs.length > 0
 
-  const equipmentSnapshot: EquipmentProfile | undefined = equipment
-    ? (structuredClone(equipment) as EquipmentProfile)
-    : existing?.equipmentSnapshot
+  const recipeSnapshot: Recipe | undefined = declarationLocked
+    ? (existing?.recipeSnapshot ?? (recipe ? (structuredClone(recipe) as Recipe) : undefined))
+    : recipe
+      ? (structuredClone(recipe) as Recipe)
+      : existing?.recipeSnapshot
 
-  const computedTargets: CalculationResult | undefined = calc
-    ? (structuredClone(calc) as CalculationResult)
-    : existing?.computedTargets
+  const equipmentSnapshot: EquipmentProfile | undefined = declarationLocked
+    ? (existing?.equipmentSnapshot ??
+      (equipment ? (structuredClone(equipment) as EquipmentProfile) : undefined))
+    : equipment
+      ? (structuredClone(equipment) as EquipmentProfile)
+      : existing?.equipmentSnapshot
+
+  const computedTargets: CalculationResult | undefined = declarationLocked
+    ? (existing?.computedTargets ??
+      (calc ? (structuredClone(calc) as CalculationResult) : undefined))
+    : calc
+      ? (structuredClone(calc) as CalculationResult)
+      : existing?.computedTargets
 
   // ── Status ───────────────────────────────────────────────────────────────────
   let status: Batch['status']
