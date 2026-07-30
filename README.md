@@ -5,6 +5,21 @@
 
 ![Beer-Lab-Ware hero banner](docs/assets/hero.png)
 
+> [!IMPORTANT]
+> ## 📦 This repository is archived
+>
+> **Beer-Lab-Ware v0.2.x is complete, stable, and stays MIT-licensed** — fork it,
+> modify it, ship it; that grant is permanent. The live demo remains available,
+> and v0.2.2 (signed tarball + sha256) remains the recommended build.
+>
+> Active development has moved to a **commercial successor from Zero-Day
+> Brewery**, built on everything learned here. This free version receives no
+> further releases, including dependency updates — the last audit-clean release
+> is v0.2.2 (2026-07-25). Since the app is fully client-side and your data never
+> leaves your device, an archived app keeps working exactly as it does today.
+>
+> Thanks to everyone who tried it and brewed with it.
+
 **A local-first homebrewing app for recipes, brew day, and fermentation — no account, no server, no subscription.**
 
 Beer-Lab-Ware is a Progressive Web App for homebrewers who want real recipe math, a guided brew day, and fermentation tracking without handing their data to a cloud service. Everything lives in your browser by default; nothing is required to sign up, and nothing phones home.
